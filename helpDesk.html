@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Help Desk</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .hidden { display: none; }
+    .panel { border: 1px solid #ccc; padding: 15px; margin-bottom: 15px; border-radius: 8px; }
+    input, button { margin: 5px 0; padding: 5px; }
+    ul { list-style: none; padding: 0; }
+    li { border: 1px solid #ddd; padding: 10px; margin: 5px 0; border-radius: 5px; }
+    .status-open { color: red; font-weight: bold; }
+    .status-progress { color: orange; font-weight: bold; }
+    .status-done { color: green; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Help Desk Sistemi</h2>
+
+  <!-- Giriş Paneli -->
+  <div id="loginPanel" class="panel">
+    <h3>Giriş Yap</h3>
+    <label>Kullanıcı Adı:</label><br>
+    <input type="text" id="loginUser"><br>
+    <label>Şifre:</label><br>
+    <input type="password" id="loginPass"><br>
+    <button onclick="login()">Giriş</button>
+    <p id="loginMessage" style="color:red;"></p>
+  </div>
+
+  <!-- Ticket Paneli -->
+  <div id="ticketPanel" class="panel hidden">
+    <h3>Ticket İşlemleri</h3>
+    <div id="userCreateTicket" class="hidden">
+      <h4>Yeni Ticket Aç</h4>
+      <input type="text" id="ticketKonu" placeholder="Konu"><br>
+      <textarea id="ticketAciklama" placeholder="Açıklama"></textarea><br>
+      <button onclick="addTicket()">Oluştur</button>
+    </div>
+    <h4>Mevcut Ticketlar</h4>
+    <ul id="ticketList"></ul>
+  </div>
+
+  <!-- Kullanıcı Yönetimi (sadece Admin için) -->
+  <div id="adminPanel" class="panel hidden">
+    <h3>Kullanıcı Yönetimi</h3>
+    <input type="text" id="newUser" placeholder="Kullanıcı Adı">
+    <input type="password" id="newPass" placeholder="Şifre">
+    <select id="newRole">
+      <option value="User">User</option>
+      <option value="Admin">Admin</option>
+    </select>
+    <button onclick="addUser()">Ekle</button>
+    <h4>Kullanıcılar</h4>
+    <ul id="userList"></ul>
+  </div>
+
+<script>
+let currentUser = null;
+
+// Başlangıç kullanıcıları
+if (!localStorage.getItem("users")) {
+  localStorage.setItem("users", JSON.stringify([
+    {username:"admin", password:"1234", role:"Admin"},
+    {username:"user", password:"1234", role:"User"}
+  ]));
+}
+if (!localStorage.getItem("tickets")) {
+  localStorage.setItem("tickets", JSON.stringify([]));
+}
+
+function loadUsers(){ return JSON.parse(localStorage.getItem("users")) || []; }
+function saveUsers(u){ localStorage.setItem("users", JSON.stringify(u)); }
+function loadTickets(){ return JSON.parse(localStorage.getItem("tickets")) || []; }
+function saveTickets(t){ localStorage.setItem("tickets", JSON.stringify(t)); }
+
+// Giriş
+function login(){
+  const u=document.getElementById("loginUser").value.trim();
+  const p=document.getElementById("loginPass").value.trim();
+  const users=loadUsers();
+  const found=users.find(x=>x.username===u && x.password===p);
+  if(found){
+    currentUser=found;
+    document.getElementById("loginPanel").classList.add("hidden");
+    document.getElementById("ticketPanel").classList.remove("hidden");
+    if(found.role==="Admin"){
+      document.getElementById("adminPanel").classList.remove("hidden");
+      document.getElementById("userCreateTicket").classList.remove("hidden");
+      renderUsers();
+    } else {
+      document.getElementById("userCreateTicket").classList.remove("hidden");
+    }
+    renderTickets();
+  } else {
+    document.getElementById("loginMessage").textContent="❌ Hatalı kullanıcı adı veya şifre!";
+  }
+}
+
+// Ticket listele
+function renderTickets(){
+  if(!currentUser) return;
+  const tickets=loadTickets();
+  const list=document.getElementById("ticketList");
+  list.innerHTML="";
+
+  tickets.forEach((t,index)=>{
+    // Kullanıcı sadece kendi ticketlarını görecek
+    if(currentUser.role==="User" && t.kullanici!==currentUser.username){
+      return;
+    }
+    const li=document.createElement("li");
+    li.innerHTML=`
+      <b>${t.konu}</b> - ${t.kullanici} 
+      <span class="status-${t.durum.toLowerCase()}">(${t.durum})</span><br>
+      <small>${t.tarih}</small><br>
+      <p>${t.aciklama}</p>
+    `;
+    if(currentUser.role==="Admin"){
+      const btns=document.createElement("div");
+      btns.innerHTML=`
+        <button onclick="updateStatus(${index},'Acik')">Açık</button>
+        <button onclick="updateStatus(${index},'islemde')">İşlemde</button>
+        <button onclick="updateStatus(${index},'Cözüldü')">Çözüldü</button>
+        <button onclick="deleteTicket(${index})">Sil</button>
+      `;
+      li.appendChild(btns);
+    }
+    list.appendChild(li);
+  });
+}
+
+// Ticket ekle
+function addTicket(){
+  const konu=document.getElementById("ticketKonu").value.trim();
+  const aciklama=document.getElementById("ticketAciklama").value.trim();
+  if(!konu||!aciklama) return;
+  const tickets=loadTickets();
+  tickets.push({konu, aciklama, kullanici:currentUser.username, durum:"Open", tarih:new Date().toLocaleString()});
+  saveTickets(tickets);
+  renderTickets();
+}
+
+// Ticket güncelle/sil
+function updateStatus(i,status){
+  const tickets=loadTickets();
+  tickets[i].durum=status;
+  saveTickets(tickets);
+  renderTickets();
+}
+function deleteTicket(i){
+  const tickets=loadTickets();
+  tickets.splice(i,1);
+  saveTickets(tickets);
+  renderTickets();
+}
+
+// Kullanıcı yönetimi
+function renderUsers(){
+  const users=loadUsers();
+  const list=document.getElementById("userList");
+  list.innerHTML="";
+  users.forEach((u,i)=>{
+    const li=document.createElement("li");
+    li.textContent=`${u.username} (${u.role})`;
+    if(u.username!=="admin"){
+      const btn=document.createElement("button");
+      btn.textContent="Sil";
+      btn.onclick=function(){deleteUser(i)};
+      li.appendChild(btn);
+    }
+    list.appendChild(li);
+  });
+}
+function addUser(){
+  const u=document.getElementById("newUser").value.trim();
+  const p=document.getElementById("newPass").value.trim();
+  const r=document.getElementById("newRole").value;
+  if(!u||!p) return;
+  const users=loadUsers();
+  users.push({username:u,password:p,role:r});
+  saveUsers(users);
+  renderUsers();
+}
+function deleteUser(i){
+  const users=loadUsers();
+  users.splice(i,1);
+  saveUsers(users);
+  renderUsers();
+}
+</script>
+</body>
+</html>
